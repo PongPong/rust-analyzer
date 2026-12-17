@@ -20,6 +20,7 @@ mod navigation_target;
 
 mod annotations;
 mod call_hierarchy;
+mod change_signature;
 mod child_modules;
 mod doc_links;
 mod expand_macro;
@@ -87,6 +88,7 @@ use crate::navigation_target::ToNav;
 pub use crate::{
     annotations::{Annotation, AnnotationConfig, AnnotationKind, AnnotationLocation},
     call_hierarchy::{CallHierarchyConfig, CallItem},
+    change_signature::{ChangeSignatureParameter, NewSignatureParameter},
     expand_macro::ExpandedMacro,
     file_structure::{FileStructureConfig, StructureNode, StructureNodeKind},
     folding_ranges::{Fold, FoldKind},
@@ -880,6 +882,21 @@ impl Analysis {
         position: FilePosition,
     ) -> Cancellable<Result<RangeInfo<()>, RenameError>> {
         self.with_db(|db| rename::prepare_rename(db, position))
+    }
+
+    pub fn change_signature(
+        &self,
+        position: FilePosition,
+        parameters: &[ChangeSignatureParameter],
+    ) -> Cancellable<Result<SourceChange, String>> {
+        self.with_db(|db| change_signature::change_signature(db, position, parameters))
+    }
+
+    pub fn prepare_change_signature(
+        &self,
+        position: FilePosition,
+    ) -> Cancellable<Result<Vec<String>, String>> {
+        self.with_db(|db| change_signature::prepare_change_signature(db, position))
     }
 
     pub fn will_rename_file(
