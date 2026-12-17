@@ -1,3 +1,5 @@
+//! Changes function parameter declarations and their call sites.
+
 use hir::Semantics;
 use ide_db::{
     FxHashMap, FxHashSet, RootDatabase, defs::Definition, search::ReferenceCategory,
@@ -94,7 +96,7 @@ pub(crate) fn change_signature(
         if binding.pat().is_some()
             || param.attrs().next().is_some()
             || param.ty().is_none()
-            || !names.insert(name)
+            || !names.insert(normalize_name(&name).to_owned())
         {
             return Err("Unsupported parameter".to_owned());
         }
@@ -115,12 +117,12 @@ pub(crate) fn change_signature(
             }
             ChangeSignatureParameter::New(new) => {
                 let name = validate_new_parameter(&new.declaration, edition)?;
-                if !names.insert(name.clone())
+                if !names.insert(normalize_name(&name).to_owned())
                     || function
                         .syntax()
                         .descendants()
                         .filter_map(ast::NameRef::cast)
-                        .any(|reference| reference.text() == name)
+                        .any(|reference| normalize_name(reference.text()) == normalize_name(&name))
                 {
                     return Err("New parameter may shadow an existing name".to_owned());
                 }
@@ -230,6 +232,10 @@ fn has_comments(node: &syntax::SyntaxNode) -> bool {
             SyntaxKind::COMMENT | SyntaxKind::OUTER_DOC_COMMENT | SyntaxKind::INNER_DOC_COMMENT
         )
     })
+}
+
+fn normalize_name(name: &str) -> &str {
+    name.strip_prefix("r#").unwrap_or(name)
 }
 
 fn validate_new_parameter(declaration: &str, edition: Edition) -> Result<String, String> {
@@ -402,5 +408,16 @@ fn g() { super::f(1); }
 
         let (analysis, position) = fixture::position("fn f(a: i32) { $0a; }");
         assert!(analysis.prepare_change_signature(position).unwrap().is_err());
+    }
+
+    #[test]
+    fn rejects_raw_identifier_collisions() {
+        let (analysis, position) = fixture::position("fn f$0(foo: i32) {}");
+        assert!(
+            analysis
+                .change_signature(position, &[Parameter::Existing(0), new("r#foo: i32", "1")])
+                .unwrap()
+                .is_err()
+        );
     }
 }
