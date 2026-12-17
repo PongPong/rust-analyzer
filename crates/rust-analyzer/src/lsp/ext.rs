@@ -572,6 +572,48 @@ pub struct SsrParams {
     pub selections: Vec<lsp_types::Range>,
 }
 
+pub enum PrepareChangeSignatureRequest {}
+
+impl Request for PrepareChangeSignatureRequest {
+    type Params = lsp_types::TextDocumentPositionParams;
+    type Result = Option<ChangeSignatureInfo>;
+    const METHOD: LspRequestMethod<'_> =
+        LspRequestMethod::new("experimental/prepareChangeSignature");
+    const MESSAGE_DIRECTION: MessageDirection = MessageDirection::ClientToServer;
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeSignatureInfo {
+    pub version: i32,
+    pub parameters: Vec<String>,
+}
+
+pub enum ChangeSignatureRequest {}
+
+impl Request for ChangeSignatureRequest {
+    type Params = ChangeSignatureParams;
+    type Result = lsp_types::WorkspaceEdit;
+    const METHOD: LspRequestMethod<'_> = LspRequestMethod::new("experimental/changeSignature");
+    const MESSAGE_DIRECTION: MessageDirection = MessageDirection::ClientToServer;
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeSignatureParams {
+    #[serde(flatten)]
+    pub position: lsp_types::TextDocumentPositionParams,
+    pub version: i32,
+    pub parameters: Vec<ChangeSignatureParameter>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ChangeSignatureParameter {
+    Existing { index: usize },
+    New { declaration: String, argument: String },
+}
+
 pub enum ServerStatusNotification {}
 
 impl Notification for ServerStatusNotification {

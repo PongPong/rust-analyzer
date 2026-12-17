@@ -1802,6 +1802,49 @@ pub(crate) fn handle_ssr(
     to_proto::workspace_edit(&snap, source_change).map_err(Into::into)
 }
 
+pub(crate) fn handle_prepare_change_signature(
+    snap: GlobalStateSnapshot,
+    params: lsp_types::TextDocumentPositionParams,
+) -> anyhow::Result<Option<lsp_ext::ChangeSignatureInfo>> {
+    let position = from_proto::file_position(&snap, &params)?
+        .ok_or_else(|| invalid_params_error("File is not available".to_owned()))?;
+    let version = snap
+        .file_version(position.file_id)
+        .ok_or_else(|| invalid_params_error("Document must be open".to_owned()))?;
+    let parameters =
+        snap.analysis.prepare_change_signature(position)?.map_err(invalid_params_error)?;
+    Ok(Some(lsp_ext::ChangeSignatureInfo { version, parameters }))
+}
+
+pub(crate) fn handle_change_signature(
+    snap: GlobalStateSnapshot,
+    params: lsp_ext::ChangeSignatureParams,
+) -> anyhow::Result<WorkspaceEdit> {
+    let position = from_proto::file_position(&snap, &params.position)?
+        .ok_or_else(|| invalid_params_error("File is not available".to_owned()))?;
+    if snap.file_version(position.file_id) != Some(params.version) {
+        return Err(invalid_params_error("Stale change signature request".to_owned()).into());
+    }
+    let parameters = params
+        .parameters
+        .into_iter()
+        .map(|parameter| match parameter {
+            lsp_ext::ChangeSignatureParameter::Existing { index } => {
+                ide::ChangeSignatureParameter::Existing(index)
+            }
+            lsp_ext::ChangeSignatureParameter::New { declaration, argument } => {
+                ide::ChangeSignatureParameter::New(ide::NewSignatureParameter {
+                    declaration,
+                    argument,
+                })
+            }
+        })
+        .collect::<Vec<_>>();
+    let change =
+        snap.analysis.change_signature(position, &parameters)?.map_err(invalid_params_error)?;
+    to_proto::workspace_edit(&snap, change).map_err(Into::into)
+}
+
 pub(crate) fn handle_inlay_hints(
     snap: GlobalStateSnapshot,
     params: InlayHintParams,

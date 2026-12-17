@@ -175,6 +175,7 @@ pub fn server_capabilities(config: &Config) -> ServerCapabilities {
         )),
         inline_completion_provider: None,
         experimental: Some(json!({
+            "changeSignature": true,
             "externalDocs": true,
             "hoverRange": true,
             "joinLines": true,

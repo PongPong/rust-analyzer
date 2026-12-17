@@ -1430,6 +1430,8 @@ impl GlobalState {
             .on::<RETRY, lsp_ext::DiscoverTestRequest>(handlers::handle_discover_test)
             .on::<RETRY, lsp_ext::WorkspaceSymbolRequest>(handlers::handle_workspace_symbol)
             .on::<NO_RETRY, lsp_ext::SsrRequest>(handlers::handle_ssr)
+            .on::<NO_RETRY, lsp_ext::PrepareChangeSignatureRequest>(handlers::handle_prepare_change_signature)
+            .on::<NO_RETRY, lsp_ext::ChangeSignatureRequest>(handlers::handle_change_signature)
             .on::<NO_RETRY, lsp_ext::ViewRecursiveMemoryLayoutRequest>(handlers::handle_view_recursive_memory_layout)
             .on::<NO_RETRY, lsp_ext::ViewSyntaxTreeRequest>(handlers::handle_view_syntax_tree)
             .on::<NO_RETRY, lsp_ext::ViewHirRequest>(handlers::handle_view_hir)

@@ -1,5 +1,5 @@
 <!---
-lsp/ext.rs hash: 99e704e0b058c690
+lsp/ext.rs hash: f8c361faf8ea371e
 
 If you need to change the above hash to make the test pass, please check if you
 need to adjust this doc as well and ping this issue:
@@ -930,6 +930,46 @@ fn main() {
 ```
 
 Triggering a hover inside the selection above will show a result of `i32`.
+
+## Change Signature
+
+**Experimental Server Capability:** `{ "changeSignature": boolean }`
+
+The client sends `experimental/prepareChangeSignature` with
+`TextDocumentPositionParams` pointing at a function name in an open document.
+The response contains the document version and the existing parameter declarations
+in order:
+
+```typescript
+interface ChangeSignatureInfo {
+    version: number;
+    parameters: string[];
+}
+```
+
+The client then sends `experimental/changeSignature` and applies its `WorkspaceEdit`
+response. Existing parameter indexes are zero-based; omit an index to remove that
+parameter. New parameters specify a declaration and the same argument for each call.
+The server rejects stale versions rather than applying a change to a different
+document revision.
+
+```typescript
+interface ChangeSignatureParams extends TextDocumentPositionParams {
+    version: number;
+    parameters: (
+        | { kind: "existing"; index: number }
+        | { kind: "new"; declaration: string; argument: string }
+    )[];
+}
+```
+
+Initially this supports private free functions without attributes, with typed
+identifier parameters. Removed parameters must be unused. New arguments must be
+literals, and existing non-literal arguments cannot be removed or reordered relative
+to one another. Imports, macro references, function-value uses and comments in
+parameter or argument lists are rejected. The request returns an error when the
+change is unsupported; it does not apply partial edits. References unavailable to
+the current analysis, such as inactive configurations, may not be updated.
 
 ## Move Item
 

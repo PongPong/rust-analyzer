@@ -365,10 +365,27 @@ impl Server {
         self.req_id.set(id.wrapping_add(1));
 
         let r = Request::new(id.into(), R::METHOD.into(), params);
-        self.send_request_(r)
+        let response = self.send_request_(r);
+        if let Some(err) = response.error {
+            panic!("error response: {err:#?}");
+        }
+        response.result.unwrap()
     }
+
     #[track_caller]
-    fn send_request_(&self, r: Request) -> Value {
+    pub(crate) fn send_request_error<R>(&self, params: R::Params) -> lsp_server::ResponseError
+    where
+        R: lsp_types::Request,
+        R::Params: Serialize,
+    {
+        let id = self.req_id.get();
+        self.req_id.set(id.wrapping_add(1));
+        let request = Request::new(id.into(), R::METHOD.into(), params);
+        self.send_request_(request).error.expect("expected an error response")
+    }
+
+    #[track_caller]
+    fn send_request_(&self, r: Request) -> lsp_server::Response {
         let id = r.id.clone();
         self.client.sender.send(r.clone().into()).unwrap();
         while let Some(msg) = self.recv().unwrap_or_else(|Timeout| panic!("timeout: {r:?}")) {
@@ -392,10 +409,7 @@ impl Server {
                 Message::Notification(_) => (),
                 Message::Response(res) => {
                     assert_eq!(res.id, id);
-                    if let Some(err) = res.error {
-                        panic!("error response: {err:#?}");
-                    }
-                    return res.result.unwrap();
+                    return res;
                 }
             }
         }

@@ -35,7 +35,10 @@ use lsp_types::{
     TypeDefinitionParams, TypeDefinitionRequest, Uri, VersionedTextDocumentIdentifier,
     WillRenameFilesRequest, WorkDoneProgressParams, WorkspaceSymbolRequest,
 };
-use rust_analyzer::lsp::ext::{OnEnterRequest, RunnablesParams, RunnablesRequest};
+use rust_analyzer::lsp::ext::{
+    ChangeSignatureParameter, ChangeSignatureParams, ChangeSignatureRequest, OnEnterRequest,
+    PrepareChangeSignatureRequest, RunnablesParams, RunnablesRequest,
+};
 use serde_json::json;
 use stdx::format_to_acc;
 
@@ -43,6 +46,68 @@ use test_utils::skip_slow_tests;
 use testdir::TestDir;
 
 use crate::support::{Project, project};
+
+#[test]
+fn change_signature_protocol() {
+    if skip_slow_tests() {
+        return;
+    }
+
+    let text = "fn f(a: i32, b: i32) {} fn g() { f(1, 2); }";
+    let server = Project::with_fixture(
+        r#"
+//- /Cargo.toml
+[package]
+name = "foo"
+version = "0.0.0"
+//- /src/lib.rs
+fn f(a: i32, b: i32) {} fn g() { f(1, 2); }
+"#,
+    )
+    .server()
+    .wait_until_workspace_is_loaded();
+    let document = server.doc_id("src/lib.rs");
+    server.notification::<DidOpenTextDocumentNotification>(DidOpenTextDocumentParams {
+        text_document: TextDocumentItem {
+            uri: document.uri.clone(),
+            language_id: LanguageKind::Rust,
+            version: 1,
+            text: text.to_owned(),
+        },
+    });
+    let position = TextDocumentPositionParams::new(document, Position::new(0, 3));
+    server.request::<PrepareChangeSignatureRequest>(
+        position.clone(),
+        json!({ "version": 1, "parameters": ["a: i32", "b: i32"] }),
+    );
+    let params = |version| ChangeSignatureParams {
+        position: position.clone(),
+        version,
+        parameters: vec![
+            ChangeSignatureParameter::Existing { index: 1 },
+            ChangeSignatureParameter::New {
+                declaration: "c: i32".to_owned(),
+                argument: "3".to_owned(),
+            },
+            ChangeSignatureParameter::Existing { index: 0 },
+        ],
+    };
+    let edit = server.send_request::<ChangeSignatureRequest>(params(1));
+    let edits = edit["documentChanges"][0]["edits"].as_array().unwrap();
+    let texts = edits.iter().filter_map(|edit| edit["newText"].as_str()).collect::<Vec<_>>();
+    assert!(texts.contains(&"(b: i32, c: i32, a: i32)"));
+    assert!(texts.contains(&"(2, 3, 1)"));
+
+    let error = server.send_request_error::<ChangeSignatureRequest>(params(0));
+    assert_eq!(error.code, lsp_server::ErrorCode::InvalidParams as i32);
+    assert_eq!(error.message, "Stale change signature request");
+
+    let mut invalid = params(1);
+    invalid.parameters = vec![ChangeSignatureParameter::Existing { index: 2 }];
+    let error = server.send_request_error::<ChangeSignatureRequest>(invalid);
+    assert_eq!(error.code, lsp_server::ErrorCode::InvalidParams as i32);
+    assert_eq!(error.message, "Parameter index is out of range");
+}
 
 #[test]
 fn completes_items_from_standard_library() {
